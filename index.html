@@ -57,8 +57,11 @@ function draw(t){
 requestAnimationFrame(draw);
 function say(text,m){$('bubble').textContent=text;mood=m||'happy';until=Date.now()+6000}
 async function api(path,body){
- const r=await fetch('https://generativelanguage.googleapis.com/v1beta/'+path,{method:body?'POST':'GET',headers:{'x-goog-api-key':key,'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
+ const c=new AbortController(),timer=setTimeout(()=>c.abort(),20000);
+ try{
+ const r=await fetch('https://generativelanguage.googleapis.com/v1beta/'+path,{method:body?'POST':'GET',headers:{'x-goog-api-key':key,'Content-Type':'application/json'},body:body&&JSON.stringify(body),signal:c.signal});
  const j=await r.json();if(!r.ok)throw Object.assign(Error(r.status==429?'Free limit reached. Try again later.':j.error?.message||'Request failed'),{status:r.status});return j
+ }catch(e){if(e.name=='AbortError')throw Object.assign(Error('No answer after 20 seconds.'),{status:503});throw e}finally{clearTimeout(timer)}
 }
 async function pick(){
  if(models)return models;
@@ -102,7 +105,7 @@ async function ask(user){
   say(o.reply,o.emotion);busy=false;speak(o.reply)
  }catch(e){busy=false;say('My brain did not connect: '+e.message,'concerned');if(user)$('msg').value=user}
 }
-$('bar').onsubmit=e=>{e.preventDefault();const v=$('msg').value.trim();if(!key)return $('setup').hidden=false;if(v&&!busy){$('msg').value='';ask(v)}};
+$('bar').onsubmit=e=>{e.preventDefault();const v=$('msg').value.trim();if(!key)return $('setup').hidden=false;if(!v)return;if(busy)return say('One sec, still thinking. Press Send again in a moment.','curious');$('msg').value='';ask(v)};
 $('snd').onclick=()=>{if($('snd').textContent=='Tap for sound'&&audio){audio.play().then(()=>talking=true);$('snd').textContent='Sound on';return}sound=!sound;stop();$('snd').textContent=sound?'Sound on':'Sound off'};
 $('set').onclick=()=>{$('setup').hidden=!$('setup').hidden;$('key').value=key};
 $('save').onclick=()=>{key=$('key').value.trim();store('key',key);models=null;$('setup').hidden=true;if(key)ask();else say('Key removed.')};
