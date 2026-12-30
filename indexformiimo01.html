@@ -1,0 +1,104 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>MIMO</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#2d2459;font:15px/1.4 ui-rounded,system-ui,sans-serif;color:#2d2459}
+canvas{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated}
+#bubble{position:fixed;left:56%;right:12px;top:12px;max-height:48%;overflow:auto;background:#fff6e9;border:3px solid #2d2459;box-shadow:4px 4px 0 #2d245966;padding:10px 12px}
+#bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;padding:8px max(10px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+input,button{font:inherit;min-height:48px;border:3px solid #2d2459;background:#fff6e9;color:#2d2459;padding:0 12px}
+input{flex:1;min-width:0}button{background:#f6b3ce}
+#setup{position:fixed;inset:0;margin:auto;width:min(440px,90%);height:max-content;max-height:90%;overflow:auto;background:#fff6e9;border:3px solid #2d2459;padding:14px;display:grid;gap:8px}
+#setup[hidden],#rot{display:none}
+@media(orientation:portrait){#rot{display:grid;place-items:center;position:fixed;inset:0;background:#2d2459;color:#fff6e9;font-size:22px;z-index:9}}
+</style></head><body>
+<canvas id="c" width="320" height="160" aria-label="MIMO in a sunset meadow"></canvas>
+<div id="bubble" aria-live="polite">…</div>
+<form id="bar"><input id="msg" placeholder="Say something to MIMO" autocomplete="off"><button>Send</button><button type="button" id="snd">Sound on</button><button type="button" id="set">Key</button></form>
+<div id="setup" hidden><b>Give MIMO a brain</b><span>Paste your Gemini API key from Google AI Studio. It is saved only in this browser.</span><input id="key" type="password" placeholder="API key"><button id="save">Save key</button></div>
+<div id="rot">Turn your phone sideways</div>
+<script>
+const $=id=>document.getElementById(id),g=$('c').getContext('2d');
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+let key=load('key',''),chat=load('chat',[]),sound=true,mood='idle',until=0,models,audio,busy=false,talking=false;
+const R=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x|0,y|0,w,h)};
+const disc=(cx,cy,rx,ry,c)=>{for(let y=-ry;y<=ry;y++){const w=Math.round(rx*Math.sqrt(1-y*y/(ry*ry)));R(cx-w,cy+y,w*2,1,c)}};
+function draw(t){
+ const s=t/1000;
+ ['#4b3a86','#6d4c9c','#9a62aa','#c979ac','#ee95a9','#ffb3a0','#ffd0a3'].forEach((c,i)=>R(0,i*15,320,15,c));
+ disc(70,78,20,20,'#ffe2a8');disc(70,78,15,15,'#fff3cf');
+ for(let i=0;i<4;i++){const x=(i*97+s*(2+i))%380-40,y=14+i*13%34;disc(x,y,18,5,'#f6b3ce');disc(x+10,y-3,10,5,'#ffd3df')}
+ for(let x=0;x<320;x+=2){R(x,82+Math.abs((x%110)-55)*.45,2,60,'#6f5a9e');R(x,100+Math.abs(((x+40)%90)-45)*.3,2,50,'#54608f')}
+ R(0,112,320,48,'#4f8a72');R(0,126,320,34,'#3f7562');
+ for(let i=0;i<60;i++){const x=i*53%320,y=116+i*29%42,w=Math.sin(s*1.5+i)>0?1:0;R(x+w,y-3,1,3,'#9ee6cf');if(i%3==0)R(x-1+w,y-5,3,3,i%2?'#f6b3ce':'#fff6e9')}
+ for(let i=0;i<9;i++)if(Math.sin(s*2+i*2)>-.3)R(i*71%320+Math.sin(s*.6+i)*8,70+i*31%70+Math.cos(s*.8+i)*5,2,2,'#fff3a8');
+ if(Date.now()>until&&!talking&&!busy)mood='idle';
+ const m=talking?'speaking':busy?'thinking':mood;
+ const hop=m=='excited'?-Math.abs(Math.sin(s*9))*9:m=='happy'||m=='surprised'?-Math.abs(Math.sin(s*5))*4:Math.sin(s*2);
+ const x=160+(m=='curious'?3:0),y=Math.round(110+hop);
+ disc(160,136,24,4,'#2f5a4c');
+ disc(x-10,y+22,7,4,'#2d2459');disc(x+10,y+22,7,4,'#2d2459');
+ disc(x,y,27,25,'#2d2459');disc(x,y,25,23,'#fff6e9');
+ disc(x-25,y+8,5,6,'#fff6e9');disc(x+25,y+8,5,6,'#fff6e9');
+ const droop=m=='concerned'||m=='sleepy'?5:m=='listening'?-3:0;
+ R(x-1,y-32,2,8,'#2d2459');disc(x+6,y-32+droop,6,3,'#7fd6b4');disc(x-5,y-30+droop,4,2,'#9ee6cf');
+ const blink=m=='sleepy'||s%4<.15;
+ for(const d of[-10,10]){const ex=x+d,ey=y-4-(m=='thinking'?3:0),b=m=='surprised'?1:0;
+  if(m=='happy'||m=='excited'){R(ex-3,ey,2,2,'#2d2459');R(ex-1,ey-2,3,2,'#2d2459');R(ex+2,ey,2,2,'#2d2459')}
+  else if(blink)R(ex-3,ey,7,2,'#2d2459');
+  else{disc(ex,ey,3+b,4+b,'#2d2459');R(ex,ey-3,2,2,'#fff')}}
+ disc(x-17,y+4,4,2,'#f6b3ce');disc(x+17,y+4,4,2,'#f6b3ce');
+ if(m=='speaking')disc(x,y+7,3,1+(t/130&1)*2,'#2d2459');
+ else if(m=='surprised')disc(x,y+8,2,3,'#2d2459');
+ else if(m=='concerned'){R(x-2,y+7,5,1,'#2d2459');R(x-3,y+8,1,1,'#2d2459');R(x+3,y+8,1,1,'#2d2459')}
+ else{R(x-3,y+6,1,1,'#2d2459');R(x-2,y+7,5,1,'#2d2459');R(x+3,y+6,1,1,'#2d2459')}
+ if(m=='thinking')for(let i=0;i<=(s*3|0)%3;i++)R(x+26+i*6,y-24-i*4,3,3,'#fff6e9');
+ requestAnimationFrame(draw)
+}
+requestAnimationFrame(draw);
+function say(text,m){$('bubble').textContent=text;mood=m||'happy';until=Date.now()+6000}
+async function api(path,body){
+ const r=await fetch('https://generativelanguage.googleapis.com/v1beta/'+path,{method:body?'POST':'GET',headers:{'x-goog-api-key':key,'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
+ const j=await r.json();if(!r.ok)throw Error(r.status==429?'Free limit reached. Try again later.':j.error?.message||'Request failed');return j
+}
+async function pick(){
+ if(models)return models;
+ const all=(await api('models?pageSize=200')).models.map(m=>m.name);
+ const first=list=>list.map(n=>'models/'+n).find(n=>all.includes(n));
+ const text=first(['gemini-3.8-flash','gemini-3.6-flash','gemini-3.5-flash-lite','gemini-3.1-flash-lite']);
+ if(!text)throw Error('No supported chat model on this key.');
+ return models={text,tts:first(['gemini-3.8-flash-tts','gemini-3.8-flash-lite-tts'])}
+}
+function stop(){if(audio){audio.pause();audio=null}talking=false}
+async function speak(text){
+ stop();if(!sound)return;
+ try{
+  const{tts}=await pick();if(!tts)throw Error('no voice model on this key');
+  const j=await api(tts+':generateContent',{contents:[{parts:[{text:'Say in a cute, soft, playful voice: '+text}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:'Leda'}}}}});
+  const d=j.candidates[0].content.parts[0].inlineData;
+  let bytes=Uint8Array.from(atob(d.data),c=>c.charCodeAt(0)),type=d.mimeType;
+  if(/L16|pcm/i.test(type)){const rate=+(type.match(/rate=(\d+)/)?.[1]||24000),h=new DataView(new ArrayBuffer(44)),w=(o,s)=>[...s].forEach((c,i)=>h.setUint8(o+i,c.charCodeAt(0))),n=bytes.length;
+   w(0,'RIFF');h.setUint32(4,36+n,true);w(8,'WAVEfmt ');h.setUint32(16,16,true);h.setUint16(20,1,true);h.setUint16(22,1,true);h.setUint32(24,rate,true);h.setUint32(28,rate*2,true);h.setUint16(32,2,true);h.setUint16(34,16,true);w(36,'data');h.setUint32(40,n,true);
+   bytes=new Blob([h,bytes]);type='audio/wav'}
+  const a=audio=new Audio(URL.createObjectURL(new Blob([bytes],{type})));
+  a.onended=()=>talking=false;
+  try{await a.play();talking=true}catch{$('snd').textContent='Tap for sound'}
+ }catch(e){$('bubble').textContent=text+' (Voice unavailable: '+e.message+')'}
+}
+async function ask(user){
+ if(busy)return;busy=true;stop();$('bubble').textContent='hmm…';
+ const turns=chat.slice(-12).map(m=>({role:m.r,parts:[{text:m.t}]}));
+ const prompt=user||'(The app just opened. Greet me first, in a fresh way, different from your earlier greetings. Local time: '+new Date().toLocaleTimeString()+')';
+ try{
+  const{text}=await pick();
+  const j=await api(text+':generateContent',{systemInstruction:{parts:[{text:'You are MIMO, a tiny AI desk pet in a pixel meadow. Casual, witty, curious, slightly chaotic Gen Z style; slang like bro, ayo, nahhh, fr, only sometimes. 1-3 short sentences, no emojis. Honest, never blindly agreeing; calm on serious topics. You are an AI with no real experiences. You cannot search the web yet. Reply as JSON {"reply":string,"emotion":"idle|happy|excited|curious|sleepy|surprised|concerned"}.'}]},contents:[...turns,{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json'}});
+  const o=JSON.parse(j.candidates[0].content.parts.map(p=>p.text||'').join(''));
+  chat=[...chat,{r:'user',t:user||'(opened the app)'},{r:'model',t:o.reply}].slice(-40);store('chat',chat);
+  say(o.reply,o.emotion);busy=false;speak(o.reply)
+ }catch(e){busy=false;say('My brain did not connect: '+e.message,'concerned');if(user)$('msg').value=user}
+}
+$('bar').onsubmit=e=>{e.preventDefault();const v=$('msg').value.trim();if(!key)return $('setup').hidden=false;if(v&&!busy){$('msg').value='';ask(v)}};
+$('snd').onclick=()=>{if($('snd').textContent=='Tap for sound'&&audio){audio.play().then(()=>talking=true);$('snd').textContent='Sound on';return}sound=!sound;stop();$('snd').textContent=sound?'Sound on':'Sound off'};
+$('set').onclick=()=>{$('setup').hidden=!$('setup').hidden;$('key').value=key};
+$('save').onclick=()=>{key=$('key').value.trim();store('key',key);models=null;$('setup').hidden=true;if(key)ask();else say('Key removed.')};
+if(key)ask();else{say('AYOOO, hi! Tap Key and give me a brain.','excited');$('setup').hidden=false}
+</script></body></html>
